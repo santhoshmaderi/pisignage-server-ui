@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils'
 import {
   assetName,
   assetThumbnailUrl,
+  fetchAssetText,
   fetchAssets,
   formatBytes,
   inferType,
@@ -42,8 +43,9 @@ import {
   findLayout,
   attachableZones,
   zoneDisplayLabel,
+  type AttachableZone,
+  type AttachZoneId,
   type LayoutZone,
-  type LayoutZoneId,
 } from '@/lib/layouts'
 import {
   fetchPlaylists,
@@ -59,7 +61,7 @@ export type SequenceSectionProps = {
 }
 
 /** Zones an asset can carry attachments for (everything except 'main'). */
-type AttachZone = Exclude<LayoutZoneId, 'main'>
+type AttachZone = AttachZoneId
 
 const LIBRARY_TYPES: { value: AssetType | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -95,7 +97,22 @@ function typeFromName(name: string): AssetType {
 export function SequenceSection({ playlist, onChange }: SequenceSectionProps) {
   const layout = findLayout(playlist.layout)
   const zones = layout.zones
-  const otherZones = attachableZones(layout) // non-main zone objects; empty for single-zone
+
+  // A custom layout's zones are defined by its uploaded template, so offer only
+  // the ones that file mentions (as the legacy UI did). Until it has loaded, or
+  // if it can't be read, every custom zone is offered.
+  const templateName = layout.custom ? playlist.templateName : undefined
+  const templateQuery = useQuery({
+    queryKey: ['assets', 'text', templateName],
+    queryFn: () => fetchAssetText(templateName!),
+    enabled: !!templateName,
+    staleTime: 60_000,
+    retry: false,
+  })
+  // Non-main zones items can attach content to; empty for single-zone layouts.
+  const otherZones = attachableZones(layout, templateQuery.data)
+  // Whether the layout is multi-zone at all, whatever the template defines.
+  const singleZoneLayout = attachableZones(layout).length === 0
 
   const assetsQuery = useQuery({ queryKey: ['assets'], queryFn: fetchAssets, staleTime: 60_000 })
   const [search, setSearch] = useState('')
@@ -139,7 +156,7 @@ export function SequenceSection({ playlist, onChange }: SequenceSectionProps) {
         duration: defaultDurationFor(file!),
         selected: true,
         // Single-zone layouts always play fullscreen (matches the server's saveData).
-        fullscreen: otherZones.length === 0,
+        fullscreen: singleZoneLayout,
         option: {},
       }
       onChange({ ...playlist, assets: insertAfter(assets, newAsset, String(over.id)) })
@@ -249,9 +266,17 @@ export function SequenceSection({ playlist, onChange }: SequenceSectionProps) {
               <dt>Layout</dt>
               <dd className="text-text-vibrant">{playlist.layout ?? '1'}</dd>
             </div>
+            {layout.custom && (
+              <div className="flex justify-between gap-3">
+                <dt>Template</dt>
+                <dd className="text-text-vibrant truncate" title={playlist.templateName}>
+                  {playlist.templateName || '—'}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt>Zones</dt>
-              <dd className="text-text-vibrant">{zones.length}</dd>
+              <dd className="text-text-vibrant">{1 + otherZones.length}</dd>
             </div>
             <div className="flex justify-between">
               <dt>Total</dt>
@@ -387,7 +412,7 @@ function Timeline({
   onDetach,
 }: {
   assets: PlaylistAsset[]
-  otherZones: LayoutZone[]
+  otherZones: AttachableZone[]
   totalSec: number
   onRemove: (idx: number) => void
   onUpdate: (idx: number, patch: Partial<PlaylistAsset>) => void
@@ -454,7 +479,7 @@ function SortableTimelineItem({
 }: {
   id: string
   asset: PlaylistAsset
-  otherZones: LayoutZone[]
+  otherZones: AttachableZone[]
   onRemove: () => void
   onUpdate: (patch: Partial<PlaylistAsset>) => void
   onDuplicate: () => void
@@ -555,7 +580,7 @@ function SortableTimelineItem({
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-label-caps text-text-muted uppercase">Add zone content:</span>
             {otherZones.map((zone) => {
-              const id = zone.id as AttachZone
+              const id = zone.id
               const label = zoneDisplayLabel(zone)
               const val = asset[id]
               return (

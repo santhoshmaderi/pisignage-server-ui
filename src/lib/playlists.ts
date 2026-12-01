@@ -29,6 +29,10 @@ export type PlaylistAsset = {
   side?: string | null
   bottom?: string | null
   top?: string | null
+  /** Extra zones only custom layouts define (elements #zone4…#zone6 in the template). */
+  zone4?: string | null
+  zone5?: string | null
+  zone6?: string | null
   option?: {
     /** Legacy zone routing (no longer used by the v2 editor). */
     zone?: string

@@ -49,6 +49,11 @@ export function LayoutSection({ playlist, onChange }: LayoutSectionProps) {
 
   const setTemplateName = (name: string) => onChange({ ...playlist, templateName: name })
 
+  // Zones with their own video window. Custom layouts add zone4 (legacy "Zone4 Video" tab).
+  const videoWindowZones = activeLayout.custom
+    ? (['side', 'bottom', 'zone4'] as const)
+    : (['side', 'bottom'] as const)
+
   const setVideoWindow = (vw: VideoWindow | null) =>
     onChange({ ...playlist, videoWindow: vw })
 
@@ -70,7 +75,7 @@ export function LayoutSection({ playlist, onChange }: LayoutSectionProps) {
           Main Video Window
         </TabButton>
         <TabButton active={tab === 'zones'} onClick={() => setTab('zones')} icon="view_quilt">
-          Side / Bottom Video Window
+          {activeLayout.custom ? 'Side / Bottom / Zone4 Video Window' : 'Side / Bottom Video Window'}
         </TabButton>
       </div>
 
@@ -182,12 +187,12 @@ export function LayoutSection({ playlist, onChange }: LayoutSectionProps) {
           <header>
             <h3 className="text-headline-sm text-text-vibrant">Change video window position for other zones</h3>
             <p className="text-body-sm text-text-muted mt-1 italic">
-              For custom layouts only — changing any parameter affects the video display size in the
-              side and bottom zones.
+              For custom layouts only — changing any parameter affects the video display size in
+              these zones.
             </p>
           </header>
 
-          {(['side', 'bottom'] as const).map((zone) => {
+          {videoWindowZones.map((zone) => {
             const vw = playlist.zoneVideoWindow?.[zone] ?? {}
             const isSet = Object.values(vw).some((v) => v !== undefined && v !== '')
             return (
@@ -197,7 +202,12 @@ export function LayoutSection({ playlist, onChange }: LayoutSectionProps) {
               >
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-label-caps text-primary uppercase tracking-wider">
-                    <Icon name={zone === 'side' ? 'view_sidebar' : 'view_agenda'} size={18} />
+                    <Icon
+                      name={
+                        zone === 'side' ? 'view_sidebar' : zone === 'bottom' ? 'view_agenda' : 'view_quilt'
+                      }
+                      size={18}
+                    />
                     {zone} Zone Values
                   </span>
                   <span

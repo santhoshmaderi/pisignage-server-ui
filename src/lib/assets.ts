@@ -171,6 +171,17 @@ export function assetFileUrl(name: string): string {
   return `/media/${encodeURIComponent(name)}`
 }
 
+/** Read a text asset's raw contents (e.g. a custom_layout*.html template). */
+export async function fetchAssetText(name: string): Promise<string> {
+  // /media sits outside the /api base; the request still carries the auth header.
+  const res = await api.get<string>(assetFileUrl(name), {
+    baseURL: '',
+    responseType: 'text',
+    transformResponse: (data) => data,
+  })
+  return typeof res.data === 'string' ? res.data : ''
+}
+
 /**
  * Best-available preview URL for an asset.
  *

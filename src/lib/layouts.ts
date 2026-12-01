@@ -7,7 +7,21 @@
  * rects are normalized 0..1 only for drawing the preview diagram; zone *ids*
  * (main / side / bottom) match what the player uses for asset routing.
  */
-export type LayoutZoneId = 'main' | 'side' | 'bottom' | 'top'
+export type LayoutZoneId = 'main' | 'side' | 'bottom' | 'top' | 'zone4' | 'zone5' | 'zone6'
+
+/** Zones a playlist item can carry an attachment for (everything except 'main'). */
+export type AttachZoneId = Exclude<LayoutZoneId, 'main'>
+
+/** Every per-item attachment key the player understands. Deploy uses this to
+ *  collect the files to sync, whatever layout the playlist currently has. */
+export const ATTACH_ZONE_IDS: AttachZoneId[] = ['side', 'bottom', 'top', 'zone4', 'zone5', 'zone6']
+
+/**
+ * Zones a custom layout may define. Their geometry lives in the uploaded
+ * custom_layout*.html (elements with these ids), so they have no diagram rect;
+ * copied from the legacy `layoutOtherZones` table.
+ */
+export const CUSTOM_LAYOUT_ZONE_IDS: AttachZoneId[] = ['side', 'bottom', 'zone4', 'zone5', 'zone6']
 
 export type LayoutZone = {
   /** Firmware zone key (main/side/bottom). Used for asset routing — never shown. */
@@ -231,18 +245,34 @@ export function findLayout(id?: string): LayoutDef {
 }
 
 /** Non-main zone ids a layout exposes (for zone-file routing / video windows). */
-export function otherZoneIds(layout: LayoutDef): Exclude<LayoutZoneId, 'main'>[] {
-  return layout.zones
-    .map((z) => z.id)
-    .filter((id): id is Exclude<LayoutZoneId, 'main'> => id !== 'main')
+export function otherZoneIds(layout: LayoutDef): AttachZoneId[] {
+  return attachableZones(layout).map((z) => z.id)
 }
 
-/** Non-main zone objects (id + display label) — for the sequence attach UI. */
-export function attachableZones(layout: LayoutDef): LayoutZone[] {
-  return layout.zones.filter((z) => z.id !== 'main')
+/** A zone the sequence editor can attach content to (id + display label). */
+export type AttachableZone = { id: AttachZoneId; label?: string }
+
+/**
+ * Non-main zones a layout offers for per-item attachments.
+ *
+ * Custom layouts get the fixed custom zone list rather than their diagram zones
+ * (the diagram only draws `main`). Pass `templateHtml` — the text of the
+ * playlist's custom_layout*.html — to keep only the zones that file mentions,
+ * like the legacy UI did; without it every custom zone is offered.
+ */
+export function attachableZones(layout: LayoutDef, templateHtml?: string | null): AttachableZone[] {
+  if (layout.custom) {
+    const ids = templateHtml
+      ? CUSTOM_LAYOUT_ZONE_IDS.filter((id) => templateHtml.includes(id))
+      : CUSTOM_LAYOUT_ZONE_IDS
+    return ids.map((id) => ({ id }))
+  }
+  return layout.zones
+    .filter((z): z is LayoutZone & { id: AttachZoneId } => z.id !== 'main')
+    .map((z) => ({ id: z.id, label: z.label }))
 }
 
 /** Friendly display name for a zone: explicit label, else capitalized id. */
-export function zoneDisplayLabel(zone: LayoutZone): string {
+export function zoneDisplayLabel(zone: Pick<LayoutZone, 'id' | 'label'>): string {
   return zone.label ?? zone.id.charAt(0).toUpperCase() + zone.id.slice(1)
 }

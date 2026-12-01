@@ -1,5 +1,6 @@
 import { api } from './api'
 import { unwrapArray, unwrapObject } from './envelope'
+import { ATTACH_ZONE_IDS, type AttachZoneId } from './layouts'
 
 /**
  * Group records from /api/groups carry a mix of string and object references.
@@ -186,14 +187,9 @@ type PlaylistBehaviorSettings = {
 /** Minimal shape collectGroupAssets needs from a playlist (matches lib/playlists). */
 type PlaylistLike = {
   name?: string
-  // `side`/`bottom`/`top` are per-asset zone attachments (a file name or a
-  // "__playlist.json" reference) that must also be synced to the player.
-  assets?: Array<{
-    filename?: string
-    side?: string | null
-    bottom?: string | null
-    top?: string | null
-  }>
+  // Each zone key (`side`, `bottom`, `zone4`…) is a per-asset zone attachment (a
+  // file name or a "__playlist.json" reference) that must also be synced to the player.
+  assets?: Array<{ filename?: string } & Partial<Record<AttachZoneId, string | null>>>
   templateName?: string
   settings?: PlaylistBehaviorSettings
 }
@@ -227,9 +223,7 @@ export function collectGroupAssets(
       const nested = byName.get(f.slice(2, -5))
       for (const na of nested?.assets ?? []) {
         add(na.filename)
-        add(na.side)
-        add(na.bottom)
-        add(na.top)
+        for (const zone of ATTACH_ZONE_IDS) add(na[zone])
       }
     }
   }
@@ -241,11 +235,9 @@ export function collectGroupAssets(
     if (!pl) continue
     for (const a of pl.assets ?? []) {
       addRef(a.filename)
-      // Per-asset zone attachments (side/bottom/top) must be synced as well,
-      // otherwise the zone shows nothing on the player.
-      addRef(a.side)
-      addRef(a.bottom)
-      addRef(a.top)
+      // Per-asset zone attachments (side/bottom/top, plus zone4–6 on custom
+      // layouts) must be synced as well, otherwise the zone shows nothing on the player.
+      for (const zone of ATTACH_ZONE_IDS) addRef(a[zone])
     }
     add(`__${name}.json`)
     if (pl.templateName) add(pl.templateName)
